@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../models/exercise.dart';
 import '../widgets/exercise_video.dart';
+import '../../workout_session/pages/workout_session_page.dart';
 
 class ExerciseDetailPage extends StatelessWidget {
   const ExerciseDetailPage({super.key, required this.exercise});
@@ -28,9 +29,7 @@ class ExerciseDetailPage extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: ElevatedButton.icon(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Kamera live belum tersedia.')),
-            ),
+            onPressed: () => WorkoutSessionPage.openFree(context, exercise),
             icon: const Icon(Icons.videocam_outlined),
             label: const Text('MULAI DENGAN KAMERA'),
           ),

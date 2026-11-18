@@ -1,3 +1,5 @@
+import '../../exercises/models/exercise.dart';
+
 class PlanItem {
   const PlanItem({
     required this.id,
@@ -12,6 +14,8 @@ class PlanItem {
     required this.exerciseType,
     required this.exerciseKind,
     this.cameraPosition,
+    this.exerciseId = 0,
+    this.exercise,
   });
 
   final int id;
@@ -26,6 +30,8 @@ class PlanItem {
   final String exerciseType; // bodyweight | dumbbell
   final String exerciseKind; // reps | duration
   final String? cameraPosition; // side | front
+  final int exerciseId;
+  final Exercise? exercise;
 
   factory PlanItem.fromJson(Map<String, dynamic> j) {
     final ex = (j['exercise'] as Map?) ?? const {};
@@ -43,6 +49,10 @@ class PlanItem {
       exerciseType: (ex['type'] ?? '') as String,
       exerciseKind: (ex['kind'] ?? '') as String,
       cameraPosition: ex['camera_position'] as String?,
+      exerciseId: i('exercise_id') ?? int.tryParse('${ex['id'] ?? 0}') ?? 0,
+      exercise: ex.containsKey('id') && ex.containsKey('joint_a')
+          ? Exercise.fromJson(Map<String, dynamic>.from(ex))
+          : null,
     );
   }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ProgramTemplate;
 use App\Models\WorkoutPlan;
+use App\Models\WorkoutSession;
 use App\Services\TemplateRecommender;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -97,9 +98,19 @@ class WorkoutPlanController extends Controller
         return response()->json($this->loaded($plan), 201);
     }
 
-    public function today(Request $request)
+     public function today(Request $request)
     {
-        $plan = WorkoutPlan::where('user_id', $request->user()->id)
+        $userId = $request->user()->id;
+
+        $session = WorkoutSession::where('user_id', $userId)
+            ->whereNotNull('ended_at')
+            ->whereDate('started_at', today())
+            ->with('sets')
+            ->latest('started_at')
+            ->first();
+        $sessionPayload = $session ? $this->todaySession($session) : null;
+
+        $plan = WorkoutPlan::where('user_id', $userId)
             ->where('is_active', true)
             ->latest('id')
             ->first();
@@ -114,6 +125,7 @@ class WorkoutPlanController extends Controller
                 'day_number' => null,
                 'schedules' => [],
                 'items' => [],
+                'session' => $sessionPayload,
             ]);
         }
 
@@ -135,7 +147,23 @@ class WorkoutPlanController extends Controller
             'day_number' => $todayRow?->day_number,
             'schedules' => $schedules,
             'items' => $items,
+            'session' => $sessionPayload,
         ]);
+    }
+
+    private function todaySession(WorkoutSession $session): array
+    {
+        $valid = (int) $session->sets->sum('valid_reps');
+        $total = (int) $session->sets->sum('total_reps');
+
+        return [
+            'id' => $session->id,
+            'form_score' => $total > 0 ? round($valid / $total, 3) : null,
+            'valid_reps' => $valid,
+            'duration_minutes' => (int) round($session->started_at->diffInSeconds($session->ended_at) / 60),
+            'volume_kg' => round($session->sets->sum(fn ($s) => ($s->weight_kg ?? 0) * $s->valid_reps), 1),
+            'ended_at' => $session->ended_at,
+        ];
     }
 
     private function loaded(WorkoutPlan $plan): WorkoutPlan

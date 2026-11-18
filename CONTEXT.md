@@ -38,7 +38,7 @@ Pembeda utama dari aplikasi sejenis: penghitung repetisi berbasis kamera, skor f
 ## 3. Stack dan konvensi
 
 - Backend: Laravel (Sanctum untuk token), MySQL, database `liftlog`. Zona waktu `Asia/Jakarta`.
-- Frontend: Flutter. Paket utama: `dio`, `provider`, `flutter_secure_storage`, `camera`, `google_mlkit_pose_detection`, `permission_handler`, `youtube_player_iframe`, `url_launcher`, `table_calendar`, `fl_chart`, `flutter_local_notifications`, `intl`. Font dibundel sebagai aset di `assets/fonts/` (Oswald untuk judul, Inter untuk teks isi), tanpa paket `google_fonts` supaya jalan offline.
+- Frontend: Flutter. Paket utama: `dio`, `provider`, `flutter_secure_storage`, `camera`, `google_mlkit_pose_detection`, `permission_handler`, `youtube_player_iframe`, `url_launcher`, `table_calendar`, `fl_chart`, `flutter_local_notifications`, `flutter_tts`, `intl`. Font dibundel sebagai aset di `assets/fonts/` (Oswald untuk judul, Inter untuk teks isi), tanpa paket `google_fonts` supaya jalan offline.
 - **Nama tabel, model, kolom, dan endpoint memakai BAHASA INGGRIS.** Antarmuka (teks di layar) memakai bahasa Indonesia. Istilah latihan seperti rep dan set boleh tetap.
 - Model Laravel memakai `protected $guarded = [];`. Relasi yang namanya berbeda dari model memakai argumen foreign key (contoh: `belongsTo(WorkoutPlan::class, 'workout_plan_id')`).
 - Kode migration hanya di `database/migrations/`. Model hanya berisi `$guarded`, `$casts`, dan relasi.
@@ -210,7 +210,7 @@ Arti `lower_angle` dan `upper_angle` di tabel `exercises`: `lower_angle` adalah 
 
 ### Hasil kamera tidak bisa diedit
 
-`valid_reps`, `total_reps`, dan `form_score` hanya diisi saat set dibuat. Endpoint update set hanya menerima `weight_kg`. Alasan: data evaluasi akurasi untuk artikel harus bisa dipercaya.
+`valid_reps`, `total_reps`, dan `form_score` hanya diisi saat set dibuat. Endpoint update set hanya menerima `weight_kg`. Alasan: data evaluasi akurasi untuk artikel harus bisa dipercaya. Server menghitung sendiri `set_number` (urutan per gerakan di sesi) dan `form_score = valid_reps / total_reps` bila `total_reps > 0`; klien hanya mengirim `valid_reps` dan `total_reps`.
 
 ### Onboarding dan level
 
@@ -232,7 +232,7 @@ Pertanyaan sekali di awal: tujuan (`goal`), pengalaman (`experience` 0-2), freku
 ### Jadwal latihan mingguan
 
 - User memilih 2-4 hari (Senin = 1). Hari terpilih diurutkan lalu dipetakan ke `day_number` 1..n di `plan_schedules` (contoh: Senin = Hari 1, Rabu = Hari 2, Sabtu = Hari 3).
-- "Latihan hari ini" ditentukan dari `now()->dayOfWeekIso` terhadap `plan_schedules`. Bila hari ini tidak terjadwal, Beranda menampilkan "Hari istirahat" dengan tombol Latihan bebas. Bila sudah latihan hari ini, tampil "Sudah latihan hari ini" (respons `today` membawa objek `session` bila ada; sisi backend menyusul bersama endpoint sesi).
+- "Latihan hari ini" ditentukan dari `now()->dayOfWeekIso` terhadap `plan_schedules`. Bila hari ini tidak terjadwal, Beranda menampilkan "Hari istirahat" dengan tombol Latihan bebas. Bila sudah latihan hari ini, tampil "Sudah latihan hari ini" (respons `today` membawa objek `session` bila ada, sudah diimplementasi).
 - Latihan bebas (di luar rencana) membuat sesi dengan `workout_plan_id` kosong.
 
 ### Penanda kalender (di tab Profil)
@@ -257,7 +257,9 @@ Endpoint kalender mengembalikan semua tanggal dalam bulan dengan penanda `terjad
 - Mulai otomatis begitu set disimpan. Default: bodyweight 60 detik, dumbbell 90 detik (`plan_items.rest_seconds`).
 - Tombol +15 detik dan Lewati. Getar, bunyi, dan notifikasi lokal saat habis.
 - Implementasi menyimpan **waktu selesai** lalu menghitung sisa tiap tick (jangan mengurangi angka dengan `Timer.periodic`, agar akurat saat layar mati).
-- Istirahat sebenarnya disimpan di `workout_sets.actual_rest_seconds`.
+- Istirahat sebenarnya disimpan di `workout_sets.actual_rest_seconds` pada set **berikutnya** (lama istirahat sebelum set itu; set pertama `null`), karena `PUT /workout-sets/{id}` hanya menerima `weight_kg`.
+- Saat habis: getar, bunyi klik sistem, dan ucapan voice coach. Notifikasi lokal belum dibuat.
+- Voice coach (suara TTS di perangkat, offline): menyebut angka rep valid; "Kurang" untuk rep kurang; untuk target >= 8 rep ada "Bagus, tinggal setengah lagi." di titik tengah, hitung mundur "4 lagi", "3 lagi", "2 lagi", "Satu lagi, semangat!", dan "N. Target tercapai, simpan set." di rep terakhir (target di bawah 8 hanya angka); gerakan durasi menyebut tiap 10 detik; setelah set disimpan "Bagus. Istirahat 1 menit." (menit bila kelipatan 60, selain itu detik); "Waktu istirahat habis..." saat timer selesai; "Latihan selesai. Kerja bagus!" saat sesi ditutup. Bahasa bawaan Indonesia, dan teks hanya ada di `voice_coach.dart` dan `_speak` pada Kamera live.
 
 ### Kebutuhan tubuh (kalkulator, tanpa pelacakan makanan)
 
@@ -297,18 +299,18 @@ Rencana:
 - `POST /api/workout-plans/generate` (body: `weekdays` = array hari latihan, Senin = 1; `template_id` opsional; sudah ada, respons 201 berisi rencana lengkap dengan `items.exercise` dan `schedules`)
 - `GET /api/workout-plans`, `GET /api/workout-plans/{id}` (sudah ada)
 - `PUT /api/workout-plans/{id}`, `DELETE /api/workout-plans/{id}`
-- `GET /api/workout-plans/today` (sudah ada; respons `{plan, weekday, scheduled, day_number, schedules, items}`; "sudah latihan hari ini" menyusul bersama endpoint sesi)
+- `GET /api/workout-plans/today` (sudah ada; respons `{plan, weekday, scheduled, day_number, schedules, items, session}`; `session` = sesi yang selesai hari ini, berisi `{id, form_score, valid_reps, duration_minutes, volume_kg, ended_at}`, atau null)
 - `PUT /api/workout-plans/{id}/schedule` (ubah hari latihan)
 - `POST /api/workout-plans/{id}/items`, `PUT /api/plan-items/{id}`, `DELETE /api/plan-items/{id}`
 
 Sesi dan set:
 
-- `POST /api/workout-sessions` (body opsional `workout_plan_id`)
-- `POST /api/workout-sessions/{id}/sets`
-- `PUT /api/workout-sets/{id}` (hanya `weight_kg`)
-- `PUT /api/workout-sessions/{id}/finish`
-- `GET /api/workout-sessions`, `GET /api/workout-sessions/{id}`
-- `PUT /api/workout-sessions/{id}` (hanya `notes`), `DELETE /api/workout-sessions/{id}`
+- `POST /api/workout-sessions` (body opsional `workout_plan_id`; sudah ada. Bila ada sesi belum selesai hari ini dengan rencana yang sama, server mengembalikannya dengan status 200; sesi baru 201)
+- `POST /api/workout-sessions/{id}/sets` (sudah ada; body: `exercise_id`, `valid_reps`, `total_reps`, opsional `duration_seconds`, `weight_kg`, `form_score`, `actual_rest_seconds`; 422 bila sesi sudah selesai)
+- `PUT /api/workout-sets/{id}` (hanya `weight_kg`; sudah ada)
+- `PUT /api/workout-sessions/{id}/finish` (sudah ada; 422 bila belum ada set; respons memuat `summary` `{sets_count, valid_reps, total_reps, form_score, duration_seconds}`)
+- `GET /api/workout-sessions`, `GET /api/workout-sessions/{id}` (sudah ada)
+- `PUT /api/workout-sessions/{id}` (hanya `notes`), `DELETE /api/workout-sessions/{id}` (sudah ada)
 
 Riwayat dan statistik:
 
@@ -370,6 +372,7 @@ lib/
 │   ├── router.dart
 │   ├── theme/
 │   │   ├── app_theme.dart
+│   │   ├── app_text.dart
 │   │   └── app_colors.dart
 │   ├── utils/
 │   │   ├── body_calculator.dart
@@ -448,16 +451,20 @@ lib/
 │   │   ├── workout_session_repository.dart
 │   │   ├── workout_session_provider.dart
 │   │   ├── rest_timer_provider.dart
+│   │   ├── voice_coach.dart
 │   │   ├── models/
 │   │   │   ├── workout_session.dart
-│   │   │   └── workout_set.dart
+│   │   │   ├── workout_set.dart
+│   │   │   ├── set_result.dart
+│   │   │   └── session_step.dart
 │   │   ├── pages/
 │   │   │   ├── workout_session_page.dart
 │   │   │   └── session_summary_page.dart
 │   │   └── widgets/
 │   │       ├── session_exercise_card.dart
 │   │       ├── rest_timer.dart
-│   │       └── next_exercise_list.dart
+│   │       ├── next_exercise_list.dart
+│   │       └── example_video.dart
 │   │
 │   ├── pose/
 │   │   ├── engine/
@@ -521,6 +528,9 @@ Aturan struktur:
 - `personal_record_card.dart` ada di `shared/widgets` (dipakai Beranda dan Riwayat).
 - `pose/engine/` Dart murni dan punya unit test di `test/pose/` (`angle_calculator_test.dart`, `form_score_test.dart`, `rep_counter_engine_test.dart`), dijalankan dengan `flutter test test/pose`. Tes memakai import relatif ke `lib/`.
 - Alamat API: emulator Android `http://10.0.2.2:8000/api`, HP fisik `http://IP-LAPTOP:8000/api` (server dengan `php artisan serve --host=0.0.0.0`).
+- Android: `flutter_tts` butuh intent `android.intent.action.TTS_SERVICE` di blok `<queries>` pada `AndroidManifest.xml` (Android 11 ke atas). Bila suara Indonesia belum terpasang di mesin TTS HP, ucapan memakai bahasa bawaan mesin.
+- Alternatif lewat USB atau wireless debugging: `adb reverse tcp:8000 tcp:8000`, lalu build tanpa `--dart-define` (bawaan `http://127.0.0.1:8000/api`). `adb reverse` hilang bila koneksi putus; bila ada dua entri perangkat, pakai `adb -s ALAMAT ...`.
+- Catatan build Android (Windows): `compileSdk = 37` (diminta `permission_handler_android`), `isCoreLibraryDesugaringEnabled = true` dengan `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")` (diminta `flutter_local_notifications`), dan `kotlin.incremental=false` di `android/gradle.properties`. `GRADLE_USER_HOME` dan `TEMP` dialihkan ke D: karena disk C: sempit; SDK di `D:\Android\SDK`.
 
 ### Fondasi Flutter yang sudah ada
 
@@ -539,10 +549,19 @@ Aturan struktur:
 - **Alur SELESAI**: `PUT /api/profile`, lalu membuka `ProgramRecommendationPage(weekdays)`. Di sana PAKAI PROGRAM INI memanggil `POST /workout-plans/generate`, lalu `AuthProvider.refreshStatus()`, lalu `popUntil` halaman pertama, dan `AuthGate` pindah ke Beranda. Celah: bila aplikasi ditutup setelah `PUT /profile` dan sebelum program dipakai, pengguna masuk Beranda tanpa rencana (Beranda perlu tampilan "belum ada rencana").
 - **Program untukmu dan Pilih program**: `WorkoutPlanProvider` (dipasang di dalam halaman; pindahkan ke `app.dart` saat halaman Rencana dibuat) menyimpan template terpilih, `match`, dan daftar template. Durasi sesi adalah perkiraan 2,5 menit per set (tidak ada kolom durasi). Judul sesi ("FULL BODY", "KAKI & INTI") diturunkan dari nama gerakan di `models/program_template.dart`. Dari desain Stitch dibuang: ikon profil, header Langkah 4/4, "Edisi 2025.1", dan klaim kalibrasi AI; kartu "Target 4 minggu pertama" diganti "Target awal" (aturan progresi: skor form >= 80% dan target tercapai 2 sesi berturut-turut). Aset `assets/images/program_hero.jpg` (fallback warna polos).
 - **Kerangka tab**: `MainShell` (`IndexedStack` + `AppBottomNav`) menggantikan `HomePage` di `AuthGate` untuk status `authenticated`. Tab Latihan, Aktivitas, Profil masih placeholder; tombol KELUAR sementara ada di placeholder Profil. `HomePage` menerima `onFreeWorkout` (pindah ke tab Latihan) dan `onOpenProfile` (pindah ke tab Profil).
-- **Beranda** (`HomeProvider` dipasang di `HomePage`): `today` wajib, sedangkan profil (untuk kebutuhan harian), `stats/weekly`, dan `personal-records` bersifat opsional (gagal diam-diam, bagian itu kosong). Tiga kondisi kartu atas: sesi selesai (bila `today.session` ada), terjadwal, istirahat. Bagian dari "Ringkasan minggu ini" ke bawah sama untuk semua kondisi: ringkasan (SESI, REP VALID, SKOR FORM; "–" bila belum ada data), kartu rekor (tersembunyi bila tidak ada atau lebih dari 7 hari), kebutuhan harian. Dari desain Stitch diubah: label "Siklus 2 · W4" jadi rentang tanggal minggu ini; judul kebutuhan harian tidak memerintah; "Target energi" jadi "Energi (TDEE)"; "Intensitas sedang", "+3% vs rata-rata", dan klaim kalibrasi AI dibuang. Tombol Mulai sesi dan Lihat detail sesi sementara menampilkan snackbar. Aset `assets/images/home_rest.jpg` (fallback warna polos). Ikon profil dan chip streak di header selalu tampil.
+- **Beranda** (`HomeProvider` dipasang di `HomePage`): `today` wajib, sedangkan profil (untuk kebutuhan harian), `stats/weekly`, dan `personal-records` bersifat opsional (gagal diam-diam, bagian itu kosong). Tiga kondisi kartu atas: sesi selesai (bila `today.session` ada), terjadwal, istirahat. Bagian dari "Ringkasan minggu ini" ke bawah sama untuk semua kondisi: ringkasan (SESI, REP VALID, SKOR FORM; "–" bila belum ada data), kartu rekor (tersembunyi bila tidak ada atau lebih dari 7 hari), kebutuhan harian. Dari desain Stitch diubah: label "Siklus 2 · W4" jadi rentang tanggal minggu ini; judul kebutuhan harian tidak memerintah; "Target energi" jadi "Energi (TDEE)"; "Intensitas sedang", "+3% vs rata-rata", dan klaim kalibrasi AI dibuang. Tombol Mulai sesi membuka Sesi latihan (`WorkoutSessionPage.openToday`) lalu memuat ulang `HomeProvider`; Lihat detail sesi sementara menampilkan snackbar. Aset `assets/images/home_rest.jpg` (fallback warna polos). Ikon profil dan chip streak di header selalu tampil.
 - **Kebutuhan harian dihitung di Flutter** (`core/utils/body_calculator.dart`): Mifflin-St Jeor, TDEE = BMR x `activity_factor`, protein 1,6 g per kg. Data dari `GET /profile` lewat `Profile.needs` (null bila data tubuh belum lengkap).
 - **Katalog dan Detail gerakan** (`ExerciseProvider` dipasang di `ExerciseCatalogPage`, dimuat sekali dan dijaga `IndexedStack`): `GET /exercises` sudah membawa semua kolom, jadi `ExerciseDetailPage` menerima objek `Exercise` langsung tanpa panggilan API kedua. Katalog: header LIFTLOG dengan ikon profil (membuka tab Profil), judul, filter Semua, Bodyweight, Dumbbell dengan hitungan, dan grid dua kolom (`mainAxisExtent` 244). Detail: tanpa ikon profil (sub-halaman); video, nama, badge tipe dan kamera, kotak Target otot, Jenis, Alat, petunjuk sudut kamera (teks dari `camera_position`; angka jarak 2-2,5 meter berasal dari mock Stitch), langkah, kesalahan umum, dan tombol tetap "Mulai dengan kamera". Dari desain Stitch dibuang: klaim "terkalibrasi AI", bar "60 FPS / HD", label di atas video, kotak Tempo dan Level, dan gerakan contoh yang bukan bagian dari 8 gerakan.
 - **Mesin pose** (`pose/engine`, Dart murni): `AngleCalculator.degrees` (sudut 2D di titik tengah, NaN bila degenerate) dan `leftIsBetter` (pilih sisi dari rata-rata `likelihood`); `computeFormScore` dan `formLevel` (>= 0,8 valid); `RepCounterEngine` dengan `EngineConfig`. Tiga mode: `zone` (dua zona sudut; zona awal = zona pertama yang tercapai; rep valid bila zona lawan tercapai lalu kembali, "kurang" bila kembali tanpa mencapainya), `baselineDelta` (crunch: baseline dari 15 frame pertama; valid bila sudut turun >= `lower_angle`, kembali bila selisih <= `upper_angle`) dan `durationRange` (plank: timer hanya saat sudut di rentang; selisih waktu antar frame dibatasi 1 detik). Penghalus EMA (`smoothingAlpha` 0,5) dan abaikan getaran: gerak keluar zona awal baru dihitung "kurang" bila menempuh >= 25% lebar rentang. `EngineConfig.fromExercise` memilih mode dari `kind` dan nama; crunch dikenali dari namanya karena tabel `exercises` belum punya kolom mode. Semua ambang adalah tebakan awal yang dikalibrasi di HP nyata. Estimasi pose memakai model pretrained ML Kit (BlazePose); penghitungan rep dan skor form berbasis aturan sudut, bukan model belajar.
+
+- **Panduan kamera, Kamera live, Sesi latihan (halaman 11-13)**:
+  - Pintu masuk: `WorkoutSessionPage.openToday(context, TodayWorkout)` (terjadwal, dari Beranda) dan `openFree(context, Exercise)` (latihan bebas dari tombol Mulai dengan kamera di Detail gerakan: satu gerakan, 3 set, istirahat 60 detik bodyweight atau 90 dumbbell, `workout_plan_id` kosong). `PlanItem` sekarang membawa `exerciseId` dan objek `exercise` penuh; `SessionStep` membungkus satu gerakan di sesi.
+  - `WorkoutSessionProvider` dibuat di dalam halaman. Progres (gerakan dan set keberapa) dihitung dari set tersimpan, jadi sesi yang dilanjutkan (server mengembalikan sesi belum selesai hari ini) kembali ke posisi terakhir. `RestTimerProvider` menyimpan waktu selesai dan menghitung sisa tiap tick.
+  - Alur set: Panduan kamera (sekali per gerakan selama aplikasi terbuka) mengembalikan `true` bila MULAI REKAM ditekan, lalu `LiveCameraPage` mengembalikan `SetResult` lewat `Navigator.pop` tanpa memanggil API (hanya bila SIMPAN SET ditekan; tombol tutup membuang set, dengan konfirmasi bila sudah ada rep), lalu halaman Sesi menyimpan lewat repository dan memulai timer istirahat. Set terakhir menutup sesi lewat `PUT .../finish`; sesi tanpa set dibuang lewat `DELETE` saat keluar.
+  - Pose: `CameraService` memakai **kamera depan** secara bawaan (cadangan: kamera lain), format NV21. `PoseDetectorService` mengubah `CameraImage` menjadi `InputImage` ML Kit; `JointTracker` membaca tiga sendi generik (`joint_a/b/c`, sisi kiri atau kanan dipilih dari likelihood) menjadi satu sudut dari koordinat piksel. Overlay dicerminkan (`mirror`) untuk kamera depan. Bila likelihood sendi < 0,5, rep tidak dihitung. Deteksi dijeda saat bottom sheet "Lihat contoh" terbuka.
+  - Dari desain Stitch dibuang: BPM, "Kedalaman paralel/98%", "Tempo", poin "PTS", dan tombol "Catat manual (tanpa kamera)" (scope: tidak ada gerakan manual). Judul app bar "Panduan kamera squat" di halaman Sesi diganti "SESI LATIHAN".
+  - Suara: `VoiceCoach` (singleton, `ChangeNotifier`) di `workout_session/voice_coach.dart` membungkus `flutter_tts`. Tombol speaker di header Sesi latihan menjadi mute (status bertahan selama aplikasi terbuka, belum disimpan permanen). Kamera live memanggil `_speak` tiap rep; Sesi latihan memanggil `restStart` setelah set disimpan, `sessionDone` saat sesi ditutup, dan `RestTimerProvider.onFinished` memanggil `restEnd`.
+  - Sementara: setelah semua set selesai muncul dialog ringkas, menunggu halaman Ringkasan sesi (14). Notifikasi lokal istirahat belum dibuat.
 
 ### Acuan UI: desain Stitch
 
@@ -600,7 +619,8 @@ Backend (`liftlog-api`):
 - [x] Template, rekomendasi (`TemplateRecommender`), dan `POST /workout-plans/generate` (diuji dari aplikasi)
 - [x] Rencana: `GET /workout-plans`, `GET /workout-plans/{id}`, `GET /workout-plans/today`
 - [ ] Rencana: update, hapus, ubah jadwal, CRUD item
-- [ ] Sesi dan set, kalender, progres, personal record
+- [x] Sesi dan set: `/workout-sessions` (index, show, store, update catatan, finish, destroy), `/workout-sessions/{id}/sets`, `PUT /workout-sets/{id}` (hanya `weight_kg`); `today` membawa `session`
+- [ ] Kalender, progres, personal record, statistik mingguan
 
 Frontend (`liftlog_app`):
 
@@ -608,12 +628,14 @@ Frontend (`liftlog_app`):
 - [x] Dependensi di `pubspec.yaml`, izin kamera dan internet di `AndroidManifest.xml`, `minSdk` dicek
 - [x] Tema (`core/theme`), font aset (Oswald, Inter), `api_client.dart`, `token_storage.dart`, `router.dart`
 - [x] Auth Flutter: model, repository, provider, `AuthGate`, login, register (UI sudah sesuai desain Stitch, termasuk checkbox persetujuan; register sudah diuji dengan API)
-- [x] Katalog dan detail gerakan (tab Latihan terpasang di `MainShell`; tombol Mulai dengan kamera sementara snackbar)
+- [x] Katalog dan detail gerakan (tab Latihan terpasang di `MainShell`; tombol Mulai dengan kamera membuka Sesi latihan untuk latihan bebas)
 - [x] Onboarding 4 langkah, tersimpan lewat `PUT /api/profile`
 - [x] Program untukmu dan Pilih program (rekomendasi, pilih template, buat rencana)
 - [x] Beranda (UI tiga kondisi dan kerangka tab; ringkasan minggu, rekor, dan kondisi sudah latihan menunggu endpoint statistik dan sesi)
 - [x] `pose/engine` (Dart murni) dan unit test ditulis; hasil `flutter test test/pose` belum dikonfirmasi
-- [ ] Kamera live, Sesi latihan, rencana, riwayat, profil dan kalender
+- [x] Panduan kamera, Kamera live (kamera depan bawaan), Sesi latihan beserta mode istirahat; app sudah terpasang dan diuji di HP Android (alur kamera, hitung rep, simpan set, dan suara berjalan baik; angka akurasi rep belum dicatat; notifikasi lokal istirahat belum)
+- [x] Voice coach (`flutter_tts`): hitung rep, semangat di tengah dan akhir, ucapan istirahat; tombol mute di header Sesi latihan
+- [ ] Ringkasan sesi (14), rencana, riwayat, profil dan kalender
 
 Dokumen lain:
 

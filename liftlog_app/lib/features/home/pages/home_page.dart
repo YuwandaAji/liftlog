@@ -12,6 +12,7 @@ import '../../workout_plans/workout_plan_repository.dart';
 import '../home_provider.dart';
 import '../widgets/today_workout_card.dart';
 import '../widgets/weekly_summary_card.dart';
+import '../../workout_session/pages/workout_session_page.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.onFreeWorkout, required this.onOpenProfile});
@@ -76,7 +77,10 @@ class _HomeView extends StatelessWidget {
             const SizedBox(height: 16),
             TodayWorkoutCard(
               today: today,
-              onStart: () => _soon(context, 'Sesi latihan'),
+              onStart: () async {
+                await WorkoutSessionPage.openToday(context, today);
+                if (context.mounted) p.load(); // muat ulang agar kartu jadi "Sudah latihan hari ini"
+              },
               onFreeWorkout: onFreeWorkout,
               onOpenSession: (_) => _soon(context, 'Detail sesi'),
             ),

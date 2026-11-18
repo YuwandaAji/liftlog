@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProgramTemplateController;
 use App\Http\Controllers\Api\RecommendationController;
 use App\Http\Controllers\Api\WorkoutPlanController;
+use App\Http\Controllers\Api\WorkoutSessionController;
+use App\Http\Controllers\Api\WorkoutSetController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -26,4 +28,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/workout-plans/today', [WorkoutPlanController::class, 'today']);
     Route::get('/workout-plans', [WorkoutPlanController::class, 'index']);
     Route::get('/workout-plans/{workoutPlan}', [WorkoutPlanController::class, 'show']);
+
+    Route::get('/workout-sessions', [WorkoutSessionController::class, 'index']);
+    Route::post('/workout-sessions', [WorkoutSessionController::class, 'store']);
+    Route::get('/workout-sessions/{id}', [WorkoutSessionController::class, 'show'])->whereNumber('id');
+    Route::put('/workout-sessions/{id}', [WorkoutSessionController::class, 'update'])->whereNumber('id');
+    Route::put('/workout-sessions/{id}/finish', [WorkoutSessionController::class, 'finish'])->whereNumber('id');
+    Route::delete('/workout-sessions/{id}', [WorkoutSessionController::class, 'destroy'])->whereNumber('id');
+    Route::post('/workout-sessions/{id}/sets', [WorkoutSetController::class, 'store'])->whereNumber('id');
+    Route::put('/workout-sets/{id}', [WorkoutSetController::class, 'update'])->whereNumber('id');
 });
