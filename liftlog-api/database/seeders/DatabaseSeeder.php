@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             ExerciseSeeder::class,
             ProgramTemplateSeeder::class,
+            ExerciseFormChecksSeeder::class
         ]);
     }
 }

@@ -29,6 +29,7 @@ class WorkoutSessionProvider extends ChangeNotifier {
 
   WorkoutSession? session;
   SessionSummary? summary;
+  WorkoutSession? finished;
   DateTime startedAt = DateTime.now();
   final List<WorkoutSet> saved = [];
 
@@ -141,6 +142,7 @@ class WorkoutSessionProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final done = await _repo.finish(s.id);
+      finished = done;
       summary = done.summary;
       finishing = false;
       notifyListeners();

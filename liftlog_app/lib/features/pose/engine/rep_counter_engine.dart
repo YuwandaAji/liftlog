@@ -16,6 +16,27 @@ enum RepEvent { none, valid, partial }
 
 enum _Zone { low, mid, high }
 
+/// Pemeriksaan form tambahan: satu sudut lain (mis. garis bahu-pinggul-kaki
+/// pada push-up) yang harus tetap di rentang [min, max] selama satu siklus rep.
+/// Dilanggar selama [minFrames] frame berturut-turut = rep tidak valid.
+class FormCheck {
+  const FormCheck({
+    required this.id,
+    required this.min,
+    required this.max,
+    required this.cue,
+    this.minFrames = 4,
+  });
+
+  final String id;
+  final double min;
+  final double max;
+  final String cue; // kalimat umpan balik ("Luruskan pinggul")
+  final int minFrames;
+
+  bool passes(double angle) => angle >= min && angle <= max;
+}
+
 class EngineConfig {
   const EngineConfig({
     required this.mode,
@@ -25,6 +46,7 @@ class EngineConfig {
     this.minExcursionFraction = 0.25,
     this.baselineFrames = 15,
     this.maxGapMs = 1000,
+    this.checks = const [],
   });
 
   final CounterMode mode;
@@ -49,6 +71,9 @@ class EngineConfig {
   final int baselineFrames; // jumlah frame kalibrasi crunch
   final int maxGapMs; // batas selisih waktu antar frame yang dihitung timer plank
 
+  /// Pemeriksaan form tambahan (tidak dipakai mode durasi).
+  final List<FormCheck> checks;
+
   /// Memilih mode dari baris tabel `exercises`.
   /// Catatan: crunch dikenali dari namanya karena tabel belum punya kolom mode.
   factory EngineConfig.fromExercise({
@@ -57,6 +82,7 @@ class EngineConfig {
     required double lowerAngle,
     required double upperAngle,
     double smoothingAlpha = 0.5,
+    List<FormCheck> checks = const [],
   }) {
     final mode = kind == 'duration'
         ? CounterMode.durationRange
@@ -68,6 +94,7 @@ class EngineConfig {
       lowerAngle: lowerAngle,
       upperAngle: upperAngle,
       smoothingAlpha: smoothingAlpha,
+      checks: checks,
     );
   }
 }
@@ -99,9 +126,19 @@ class RepCounterEngine {
   DateTime? _lastAt;
   bool _lastInRange = false;
 
+  // pemeriksaan form (per siklus rep)
+  final Map<String, double> _smoothedChecks = {};
+  final Map<String, int> _runs = {};
+  final List<FormCheck> _cycleFaults = [];
+  String? _lastFaultCue;
+
   double? get formScore => computeFormScore(validReps, totalReps);
   Duration get heldDuration => Duration(milliseconds: _heldMs);
   bool get isCalibrating => config.mode == CounterMode.baselineDelta && _baseline == null;
+
+  /// Umpan balik rep terakhir yang gagal karena pemeriksaan form
+  /// (null bila rep terakhir valid atau hanya kurang dalam).
+  String? get lastFaultCue => _lastFaultCue;
 
   void reset() {
     totalReps = 0;
@@ -118,12 +155,17 @@ class RepCounterEngine {
     _maxDelta = 0;
     _lastAt = null;
     _lastInRange = false;
+    _smoothedChecks.clear();
+    _runs.clear();
+    _cycleFaults.clear();
+    _lastFaultCue = null;
   }
 
   /// Masukkan satu sudut per frame. Mengembalikan [RepEvent.valid] atau
   /// [RepEvent.partial] saat satu siklus selesai, selain itu [RepEvent.none].
-  /// [at] dipakai mode durasi (bawaan: waktu sekarang).
-  RepEvent update(double angle, {DateTime? at}) {
+  /// [checkAngles] = sudut tambahan per `FormCheck.id` (boleh kosong atau
+  /// sebagian bila sendi tidak terbaca). [at] dipakai mode durasi.
+  RepEvent update(double angle, {Map<String, double>? checkAngles, DateTime? at}) {
     if (angle.isNaN) return RepEvent.none;
 
     final prev = _smoothed;
@@ -132,11 +174,53 @@ class RepCounterEngine {
         : config.smoothingAlpha * angle + (1 - config.smoothingAlpha) * prev;
     _smoothed = a;
 
-    return switch (config.mode) {
+    // Pemeriksaan form hanya berlaku saat siklus rep sedang berjalan.
+    final wasAway = _away;
+    if (wasAway && checkAngles != null && config.mode != CounterMode.durationRange) {
+      _evaluateChecks(checkAngles);
+    }
+
+    var event = switch (config.mode) {
       CounterMode.zone => _updateZone(a),
       CounterMode.baselineDelta => _updateBaseline(a),
       CounterMode.durationRange => _updateDuration(a, at ?? DateTime.now()),
     };
+
+    if (wasAway && !_away) {
+      // satu siklus berakhir
+      if (_cycleFaults.isNotEmpty && event != RepEvent.none) {
+        if (event == RepEvent.valid) event = RepEvent.partial;
+        _lastFaultCue = _cycleFaults.first.cue;
+      } else {
+        _lastFaultCue = null;
+      }
+      _cycleFaults.clear();
+      _runs.clear();
+      _smoothedChecks.clear();
+    }
+
+    return _count(event);
+  }
+
+  void _evaluateChecks(Map<String, double> angles) {
+    for (final c in config.checks) {
+      final raw = angles[c.id];
+      if (raw == null || raw.isNaN) continue;
+
+      final prev = _smoothedChecks[c.id];
+      final v = prev == null
+          ? raw
+          : config.smoothingAlpha * raw + (1 - config.smoothingAlpha) * prev;
+      _smoothedChecks[c.id] = v;
+
+      if (c.passes(v)) {
+        _runs[c.id] = 0;
+      } else {
+        final n = (_runs[c.id] ?? 0) + 1;
+        _runs[c.id] = n;
+        if (n >= c.minFrames && !_cycleFaults.contains(c)) _cycleFaults.add(c);
+      }
+    }
   }
 
   RepEvent _updateZone(double a) {
@@ -159,7 +243,7 @@ class RepCounterEngine {
       _away = false;
       _reachedOpposite = false;
       _excursion = 0;
-      return _count(event);
+      return event;
     }
 
     if (!_away) {
@@ -201,7 +285,7 @@ class RepCounterEngine {
           : (_maxDelta >= required * 0.5 ? RepEvent.partial : RepEvent.none);
       _away = false;
       _maxDelta = 0;
-      return _count(event);
+      return event;
     }
     return RepEvent.none;
   }

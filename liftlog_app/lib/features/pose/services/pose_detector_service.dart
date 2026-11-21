@@ -81,6 +81,43 @@ class JointTracker {
           .toList(),
     );
   }
+
+  /// Sudut dari tiga sendi generik (sisi kiri/kanan dipilih dari likelihood).
+  /// Null bila sendi tidak dikenali atau tidak terbaca cukup jelas, sehingga
+  /// pemeriksaan form dilewati dan tidak menghukum rep karena pose tidak terbaca.
+  static double? angleOf(
+    PoseFrame frame,
+    String a,
+    String b,
+    String c, {
+    double minLikelihood = 0.5,
+  }) {
+    final pairs = [a, b, c].map(_pair).toList();
+    if (pairs.any((p) => p == null)) return null;
+
+    List<PoseLandmark>? side(bool left) {
+      final out = <PoseLandmark>[];
+      for (final p in pairs) {
+        final lm = frame.landmarks[left ? p!.$1 : p!.$2];
+        if (lm == null) return null;
+        out.add(lm);
+      }
+      return out;
+    }
+
+    final l = side(true);
+    final r = side(false);
+    if (l == null || r == null) return null;
+
+    Point2 p2(PoseLandmark m) => Point2(m.x, m.y, m.likelihood);
+    final useLeft = AngleCalculator.leftIsBetter(l.map(p2).toList(), r.map(p2).toList());
+    final chosen = useLeft ? l : r;
+    if (chosen.map((m) => m.likelihood).reduce(math.min) < minLikelihood) return null;
+
+    final pts = chosen.map(p2).toList();
+    final angle = AngleCalculator.degrees(pts[0], pts[1], pts[2]);
+    return angle.isNaN ? null : angle;
+  }
 }
 
 class PoseDetectorService {

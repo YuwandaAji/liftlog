@@ -4,23 +4,65 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\WorkoutSession;
+use App\Services\SessionSummaryService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class WorkoutSessionController extends Controller
 {
-    public function index(Request $request)
+    private const SETS = 'sets.exercise:id,name,type,kind,camera_position';
+
+    public function __construct(private SessionSummaryService $summary) {}
+
+        public function index(Request $request)
     {
-        $sessions = WorkoutSession::where('user_id', $request->user()->id)
-            ->with('plan:id,name')
-            ->withCount('sets')
-            ->withSum('sets as valid_reps_total', 'valid_reps')
-            ->withSum('sets as total_reps_total', 'total_reps')
+        $userId = $request->user()->id;
+
+        $sessions = WorkoutSession::where('user_id', $userId)
+            ->whereNotNull('ended_at')
+            ->with(['plan:id,name', 'plan.schedules', 'sets.exercise:id,name'])
             ->orderByDesc('started_at')
             ->limit(100)
-            ->get();
+            ->get()
+            ->map(function ($s) {
+                $valid = (int) $s->sets->sum('valid_reps');
+                $total = (int) $s->sets->sum('total_reps');
 
-        return response()->json($sessions);
+                return [
+                    'id' => $s->id,
+                    'started_at' => $s->started_at,
+                    'ended_at' => $s->ended_at,
+                    'plan_name' => $s->plan?->name,
+                    'day_number' => $s->plan?->schedules
+                        ->firstWhere('weekday', $s->started_at->dayOfWeekIso)?->day_number,
+                    'sets_count' => $s->sets->count(),
+                    'valid_reps' => $valid,
+                    'total_reps' => $total,
+                    'form_score' => $total > 0 ? round($valid / $total, 3) : null,
+                    'duration_seconds' => (int) $s->started_at->diffInSeconds($s->ended_at),
+                    'exercise_names' => $s->sets->sortBy('id')->pluck('exercise.name')
+                        ->unique()->values()->all(),
+                ];
+            });
+
+        $month = WorkoutSession::where('user_id', $userId)
+            ->whereNotNull('ended_at')
+            ->whereBetween('started_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->with('sets:id,workout_session_id,valid_reps,total_reps')
+            ->get();
+        $monthValid = (int) $month->sum(fn ($s) => $s->sets->sum('valid_reps'));
+        $monthTotal = (int) $month->sum(fn ($s) => $s->sets->sum('total_reps'));
+
+        return response()->json([
+            'month' => [
+                'year' => now()->year,
+                'month' => now()->month,
+                'sessions' => $month->count(),
+                'valid_reps' => $monthValid,
+                'form_score' => $monthTotal > 0 ? round($monthValid / $monthTotal, 3) : null,
+            ],
+            'sessions' => $sessions,
+        ]);
     }
 
     public function store(Request $request)
@@ -45,7 +87,7 @@ class WorkoutSessionController extends Controller
             ->first();
 
         if ($open) {
-            return response()->json($open->load('sets.exercise:id,name,type,kind'), 200);
+            return response()->json($open->load(self::SETS), 200);
         }
 
         $session = WorkoutSession::create([
@@ -54,15 +96,14 @@ class WorkoutSessionController extends Controller
             'started_at' => now(),
         ]);
 
-        return response()->json($session->load('sets.exercise:id,name,type,kind'), 201);
+        return response()->json($session->load(self::SETS), 201);
     }
 
     public function show(Request $request, int $id)
     {
-        $session = $this->findOwned($request, $id)
-            ->load(['plan:id,name', 'sets.exercise:id,name,type,kind']);
+        $session = $this->findOwned($request, $id)->load(['plan:id,name', self::SETS]);
 
-        return response()->json($this->withSummary($session));
+        return response()->json($this->payload($session));
     }
 
     public function update(Request $request, int $id)
@@ -90,9 +131,9 @@ class WorkoutSessionController extends Controller
             $session->update(['ended_at' => now()]);
         }
 
-        $session->load(['plan:id,name', 'sets.exercise:id,name,type,kind']);
+        $session->load(['plan:id,name', self::SETS]);
 
-        return response()->json($this->withSummary($session));
+        return response()->json($this->payload($session));
     }
 
     public function destroy(Request $request, int $id)
@@ -107,22 +148,8 @@ class WorkoutSessionController extends Controller
         return WorkoutSession::where('user_id', $request->user()->id)->findOrFail($id);
     }
 
-    private function withSummary(WorkoutSession $session): array
+    private function payload(WorkoutSession $session): array
     {
-        $sets = $session->sets;
-        $valid = (int) $sets->sum('valid_reps');
-        $total = (int) $sets->sum('total_reps');
-
-        return array_merge($session->toArray(), [
-            'summary' => [
-                'sets_count' => $sets->count(),
-                'valid_reps' => $valid,
-                'total_reps' => $total,
-                'form_score' => $total > 0 ? round($valid / $total, 3) : null,
-                'duration_seconds' => $session->ended_at
-                    ? (int) $session->started_at->diffInSeconds($session->ended_at)
-                    : null,
-            ],
-        ]);
+        return array_merge($session->toArray(), ['summary' => $this->summary->build($session)]);
     }
 }

@@ -19,6 +19,7 @@ import '../widgets/session_exercise_card.dart';
 import '../workout_session_provider.dart';
 import '../workout_session_repository.dart';
 import '../voice_coach.dart';
+import 'session_summary_page.dart';
 
 class WorkoutSessionPage extends StatefulWidget {
   const WorkoutSessionPage._({required this.steps, this.planId, this.dayNumber, this.planName});
@@ -148,24 +149,12 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
     _rest.stop();
     VoiceCoach.instance.sessionDone();
 
-    final s = _session.summary;
-    final score = s?.formScore == null ? '–' : '${(s!.formScore! * 100).round()}%';
-    final minutes = ((s?.durationSeconds ?? 0) / 60).round();
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: Text('SESI SELESAI', style: AppText.head(ctx, 24)),
-        content: Text(
-          s == null
-              ? 'Sesi tersimpan.'
-              : '${s.validReps} rep valid · skor form $score · $minutes menit',
-          style: AppText.body(ctx, 14, color: AppColors.textSecondary),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
-      ),
-    );
+    final done = _session.finished;
+    if (done != null) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => SessionSummaryPage(session: done)),
+      );
+    }
     if (mounted) Navigator.of(context).pop(true);
   }
 

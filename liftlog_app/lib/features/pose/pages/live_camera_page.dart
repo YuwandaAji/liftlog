@@ -16,6 +16,7 @@ import '../widgets/form_score_display.dart';
 import '../widgets/pose_overlay.dart';
 import '../widgets/rep_counter_display.dart';
 import '../../workout_session/voice_coach.dart';
+import 'package:flutter/foundation.dart';
 
 enum _CamStatus { starting, ready, denied, error }
 
@@ -45,6 +46,8 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
   RepEvent? _flash;
   Timer? _flashTimer;
   int _lastHoldSpoken = 0;
+  String _flashText = 'REP KURANG';
+  String _debugChecks = '';
 
   static const _cueMinTarget = 8;
 
@@ -61,7 +64,7 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
     }
 
     if (event == RepEvent.partial) {
-      voice.say('Kurang');
+      voice.say(_engine.lastFaultCue ?? 'Kurang');
       return;
     }
     if (event != RepEvent.valid) return;
@@ -109,6 +112,15 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
       kind: ex.kind,
       lowerAngle: ex.lowerAngle.toDouble(),
       upperAngle: ex.upperAngle.toDouble(),
+      checks: ex.formChecks
+          .map((c) => FormCheck(
+                id: c.id,
+                min: c.min,
+                max: c.max,
+                cue: c.cue,
+                minFrames: c.minFrames,
+              ))
+          .toList(),
     ));
     _tracker = JointTracker(jointA: ex.jointA, jointB: ex.jointB, jointC: ex.jointC);
     _init();
@@ -165,7 +177,17 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
       return;
     }
 
-    final event = _engine.update(reading.angle, at: DateTime.now());
+    final checkAngles = <String, double>{};
+    for (final c in widget.step.exercise.formChecks) {
+      final v = JointTracker.angleOf(frame, c.jointA, c.jointB, c.jointC);
+      if (v != null) checkAngles[c.id] = v;
+    }
+    if (kDebugMode) {
+      _debugChecks =
+          checkAngles.entries.map((e) => '${e.key} ${e.value.round()}°').join('   ');
+    }
+
+    final event = _engine.update(reading.angle, checkAngles: checkAngles, at: DateTime.now());
     if (event == RepEvent.valid) HapticFeedback.lightImpact();
     if (event != RepEvent.none) _showFlash(event);
     _speak(event);
@@ -177,6 +199,9 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
 
   void _showFlash(RepEvent event) {
     _flash = event;
+    _flashText = event == RepEvent.valid
+        ? 'REP VALID'
+        : (_engine.lastFaultCue ?? 'REP KURANG').toUpperCase();
     _flashTimer?.cancel();
     _flashTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _flash = null);
@@ -368,6 +393,20 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
                 ),
               ),
             ),
+            if (_debugChecks.isNotEmpty)
+              Positioned(
+                left: 10,
+                top: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(_debugChecks,
+                      style: const TextStyle(color: Colors.white, fontSize: 11)),
+                ),
+              ),
             if (_flash != null)
               Positioned(
                 top: 10,
@@ -378,7 +417,7 @@ class _LiveCameraPageState extends State<LiveCameraPage> {
                     color: _flash == RepEvent.valid ? AppColors.lime : AppColors.danger,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Text(_flash == RepEvent.valid ? 'REP VALID' : 'REP KURANG',
+                  child: Text(_flashText,
                       style: AppText.label(context, color: Colors.black)),
                 ),
               ),

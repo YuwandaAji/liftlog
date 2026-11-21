@@ -2,9 +2,12 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ExerciseController;
+use App\Http\Controllers\Api\HistoryController;
+use App\Http\Controllers\Api\PersonalRecordController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ProgramTemplateController;
 use App\Http\Controllers\Api\RecommendationController;
+use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\WorkoutPlanController;
 use App\Http\Controllers\Api\WorkoutSessionController;
 use App\Http\Controllers\Api\WorkoutSetController;
@@ -37,4 +40,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/workout-sessions/{id}', [WorkoutSessionController::class, 'destroy'])->whereNumber('id');
     Route::post('/workout-sessions/{id}/sets', [WorkoutSetController::class, 'store'])->whereNumber('id');
     Route::put('/workout-sets/{id}', [WorkoutSetController::class, 'update'])->whereNumber('id');
+
+    Route::get('/personal-records', [PersonalRecordController::class, 'index']);
+    Route::get('/stats/weekly', [StatsController::class, 'weekly']);
+        Route::get('/history/charts', [HistoryController::class, 'charts']);
 });
