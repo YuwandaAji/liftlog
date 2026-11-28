@@ -10,6 +10,7 @@ class PlanItem {
     this.targetDurationSeconds,
     this.weightKg,
     required this.restSeconds,
+    this.restAfterSeconds,
     required this.exerciseName,
     required this.exerciseType,
     required this.exerciseKind,
@@ -25,7 +26,8 @@ class PlanItem {
   final int? targetReps;
   final int? targetDurationSeconds;
   final double? weightKg;
-  final int restSeconds;
+  final int restSeconds; // antar set
+  final int? restAfterSeconds; // setelah gerakan ini, sebelum gerakan berikutnya
   final String exerciseName;
   final String exerciseType; // bodyweight | dumbbell
   final String exerciseKind; // reps | duration
@@ -45,6 +47,7 @@ class PlanItem {
       targetDurationSeconds: i('target_duration_seconds'),
       weightKg: j['weight_kg'] == null ? null : double.tryParse('${j['weight_kg']}'),
       restSeconds: i('rest_seconds') ?? 60,
+      restAfterSeconds: i('rest_after_seconds'),
       exerciseName: (ex['name'] ?? '') as String,
       exerciseType: (ex['type'] ?? '') as String,
       exerciseKind: (ex['kind'] ?? '') as String,
@@ -55,6 +58,9 @@ class PlanItem {
           : null,
     );
   }
+
+  /// Jeda ke gerakan berikutnya; bila belum diatur, sama dengan jeda antar set.
+  int get effectiveRestAfter => restAfterSeconds ?? restSeconds;
 
   /// "3 × 10" atau "3 × 30s"
   String get targetLabel => targetDurationSeconds != null

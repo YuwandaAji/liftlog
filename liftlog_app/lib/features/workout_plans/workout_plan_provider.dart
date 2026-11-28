@@ -1,19 +1,22 @@
 import 'package:flutter/foundation.dart';
+
 import '../../core/api_client.dart';
 import 'models/program_template.dart';
 import 'workout_plan_repository.dart';
 
 class WorkoutPlanProvider extends ChangeNotifier {
   WorkoutPlanProvider(this._repo);
+
   final WorkoutPlanRepository _repo;
 
   ProgramTemplate? selected;
-  String? match; // exact | level_days | beginner_days | beginner_nearest | chosen
+  // exact | level_days | beginner_days | beginner_nearest | chosen
+  String? match;
   List<ProgramTemplate> templates = [];
 
-  bool loading = true; // memuat rekomendasi
-  bool loadingList = false; // memuat daftar template
-  bool applying = false; // membuat rencana
+  bool loading = true;
+  bool loadingList = false;
+  bool applying = false;
   String? error;
 
   Future<void> loadRecommendation() async {
@@ -21,9 +24,9 @@ class WorkoutPlanProvider extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final r = await _repo.recommendation();
-      selected = r.template;
-      match = r.match;
+      final recommendation = await _repo.recommendation();
+      selected = recommendation.template;
+      match = recommendation.match;
     } on ApiException catch (e) {
       error = e.message;
     } finally {
@@ -49,21 +52,21 @@ class WorkoutPlanProvider extends ChangeNotifier {
     }
   }
 
-  void select(ProgramTemplate t) {
-    selected = t;
+  void select(ProgramTemplate template) {
+    selected = template;
     match = 'chosen';
     error = null;
     notifyListeners();
   }
 
   Future<bool> apply(List<int> weekdays) async {
-    final t = selected;
-    if (t == null) return false;
+    final template = selected;
+    if (template == null) return false;
     applying = true;
     error = null;
     notifyListeners();
     try {
-      await _repo.generate(weekdays: weekdays, templateId: t.id);
+      await _repo.generate(weekdays: weekdays, templateId: template.id);
       return true;
     } on ApiException catch (e) {
       error = e.message;

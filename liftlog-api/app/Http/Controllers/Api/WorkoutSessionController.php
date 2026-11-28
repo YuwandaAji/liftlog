@@ -7,6 +7,8 @@ use App\Models\WorkoutSession;
 use App\Services\SessionSummaryService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use App\Models\WorkoutPlan;
+use Carbon\Carbon;
 
 class WorkoutSessionController extends Controller
 {
@@ -151,5 +153,93 @@ class WorkoutSessionController extends Controller
     private function payload(WorkoutSession $session): array
     {
         return array_merge($session->toArray(), ['summary' => $this->summary->build($session)]);
+    }
+
+        /** Kalender satu bulan: tanda terjadwal, jumlah sesi, skor form, dan daftar sesi per tanggal. */
+    public function calendar(Request $request)
+    {
+        $userId = $request->user()->id;
+        $data = $request->validate(['month' => 'nullable|date_format:Y-m']);
+
+        $first = isset($data['month'])
+            ? Carbon::parse($data['month'].'-01')->startOfMonth()
+            : now()->startOfMonth();
+        $last = $first->copy()->endOfMonth();
+
+        $plan = WorkoutPlan::where('user_id', $userId)->where('is_active', true)->latest('id')->first();
+        $weekdays = $plan ? $plan->schedules()->pluck('weekday')->map(fn ($d) => (int) $d)->all() : [];
+        $planStart = $plan?->created_at?->copy()->startOfDay();
+
+        $byDate = WorkoutSession::where('user_id', $userId)
+            ->whereNotNull('ended_at')
+            ->whereBetween('started_at', [$first, $last])
+            ->with(['plan:id,name', 'sets.exercise:id,name'])
+            ->orderBy('started_at')
+            ->get()
+            ->groupBy(fn ($s) => $s->started_at->toDateString());
+
+        $days = [];
+        $monthSessions = 0;
+        $monthValid = 0;
+        $monthTotal = 0;
+        $target = 0;
+
+        for ($d = $first->copy(); $d->lte($last); $d->addDay()) {
+            $date = $d->toDateString();
+            $scheduled = $plan !== null
+                && in_array($d->dayOfWeekIso, $weekdays, true)
+                && ($planStart === null || $d->gte($planStart));
+            $sessions = $byDate->get($date, collect());
+
+            $valid = (int) $sessions->sum(fn ($s) => $s->sets->sum('valid_reps'));
+            $total = (int) $sessions->sum(fn ($s) => $s->sets->sum('total_reps'));
+
+            $monthSessions += $sessions->count();
+            $monthValid += $valid;
+            $monthTotal += $total;
+            if ($scheduled) {
+                $target++;
+            }
+
+            $days[] = [
+                'date' => $date,
+                'terjadwal' => $scheduled,
+                'jumlah_sesi' => $sessions->count(),
+                'skor_form' => $total > 0 ? round($valid / $total, 3) : null,
+                'sessions' => $sessions->map(function ($s) {
+                    $v = (int) $s->sets->sum('valid_reps');
+                    $t = (int) $s->sets->sum('total_reps');
+
+                    return [
+                        'id' => $s->id,
+                        'title' => $this->sessionTitle($s),
+                        'valid_reps' => $v,
+                        'form_score' => $t > 0 ? round($v / $t, 3) : null,
+                        'minutes' => (int) round($s->started_at->diffInSeconds($s->ended_at) / 60),
+                    ];
+                })->values()->all(),
+            ];
+        }
+
+        return response()->json([
+            'month' => $first->format('Y-m'),
+            'days' => $days,
+            'summary' => [
+                'sessions' => $monthSessions,
+                'target' => $target,
+                'form_score' => $monthTotal > 0 ? round($monthValid / $monthTotal, 3) : null,
+            ],
+        ]);
+    }
+
+    private function sessionTitle(WorkoutSession $session): string
+    {
+        if ($session->plan) {
+            return $session->plan->name;
+        }
+
+        $names = $session->sets->pluck('exercise.name')->filter()->unique()->values();
+
+        return $names->count() === 1 ? $names->first() : 'Latihan bebas';
     }
 }

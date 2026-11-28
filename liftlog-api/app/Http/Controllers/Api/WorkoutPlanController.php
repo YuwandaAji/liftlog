@@ -166,6 +166,33 @@ class WorkoutPlanController extends Controller
         ];
     }
 
+    public function schedule(Request $request, WorkoutPlan $workoutPlan)
+    {
+        abort_unless($workoutPlan->user_id === $request->user()->id, 404);
+
+        $data = $request->validate([
+            'weekdays' => 'required|array|min:2|max:4',
+            'weekdays.*' => 'integer|between:1,7|distinct',
+        ]);
+
+        $weekdays = collect($data['weekdays'])->map(fn ($d) => (int) $d)->sort()->values();
+
+        if ($weekdays->count() !== (int) $workoutPlan->days_per_week) {
+            return response()->json([
+                'message' => "Pilih tepat {$workoutPlan->days_per_week} hari sesuai program ini.",
+            ], 422);
+        }
+
+        DB::transaction(function () use ($workoutPlan, $weekdays) {
+            $workoutPlan->schedules()->delete();
+            foreach ($weekdays as $i => $weekday) {
+                $workoutPlan->schedules()->create(['weekday' => $weekday, 'day_number' => $i + 1]);
+            }
+        });
+
+        return response()->json($this->loaded($workoutPlan->fresh()));
+    }
+
     private function loaded(WorkoutPlan $plan): WorkoutPlan
     {
         return $plan->load([

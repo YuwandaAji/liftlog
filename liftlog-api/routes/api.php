@@ -4,7 +4,9 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ExerciseController;
 use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\PersonalRecordController;
+use App\Http\Controllers\Api\PlanItemController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\ProfileOverviewController;
 use App\Http\Controllers\Api\ProgramTemplateController;
 use App\Http\Controllers\Api\RecommendationController;
 use App\Http\Controllers\Api\StatsController;
@@ -31,7 +33,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/workout-plans/today', [WorkoutPlanController::class, 'today']);
     Route::get('/workout-plans', [WorkoutPlanController::class, 'index']);
     Route::get('/workout-plans/{workoutPlan}', [WorkoutPlanController::class, 'show']);
+    Route::put('/workout-plans/{workoutPlan}/schedule', [WorkoutPlanController::class, 'schedule']);
+    Route::post('/workout-plans/{workoutPlan}/items', [PlanItemController::class, 'store']);
+    Route::put('/plan-items/{id}', [PlanItemController::class, 'update'])->whereNumber('id');
+    Route::delete('/plan-items/{id}', [PlanItemController::class, 'destroy'])->whereNumber('id');
+    Route::put('/workout-plans/{workoutPlan}/days/{day}/order', [PlanItemController::class, 'reorder'])->whereNumber('day');
 
+    Route::get('/workout-sessions/calendar', [WorkoutSessionController::class, 'calendar']);
+    Route::get('/profile/overview', [ProfileOverviewController::class, 'show']);
     Route::get('/workout-sessions', [WorkoutSessionController::class, 'index']);
     Route::post('/workout-sessions', [WorkoutSessionController::class, 'store']);
     Route::get('/workout-sessions/{id}', [WorkoutSessionController::class, 'show'])->whereNumber('id');

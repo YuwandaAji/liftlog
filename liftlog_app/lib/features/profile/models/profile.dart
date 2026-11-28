@@ -9,6 +9,7 @@ class Profile {
     this.age,
     this.gender,
     this.activityFactor,
+    this.trainingDaysCount,
   });
 
   final String? goal;
@@ -18,6 +19,7 @@ class Profile {
   final int? age;
   final String? gender;
   final double? activityFactor;
+  final int? trainingDaysCount;
 
   /// Menerima respons langsung `{...}` maupun `{profile: {...}}`.
   factory Profile.fromJson(dynamic json) {
@@ -32,7 +34,19 @@ class Profile {
       age: i('age'),
       gender: map['gender'] as String?,
       activityFactor: d('activity_factor'),
+      trainingDaysCount: i('training_days_count'),
     );
+  }
+
+  /// sedentary | light | moderate | active (dari activity_factor), null bila tidak dikenali.
+  String? get activityLevel {
+    final f = activityFactor;
+    if (f == null) return null;
+    if ((f - 1.2).abs() < 0.01) return 'sedentary';
+    if ((f - 1.375).abs() < 0.01) return 'light';
+    if ((f - 1.55).abs() < 0.01) return 'moderate';
+    if ((f - 1.725).abs() < 0.01) return 'active';
+    return null;
   }
 
   /// null bila data tubuh belum lengkap.

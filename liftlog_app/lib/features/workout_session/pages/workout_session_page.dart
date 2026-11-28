@@ -75,7 +75,10 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
       planName: widget.planName,
     );
     _session.start();
-    _rest.onFinished = VoiceCoach.instance.restEnd;
+        _rest.onFinished = () {
+      VoiceCoach.instance.restEnd();
+      _autoStart();
+    };
     VoiceCoach.instance.warmUp();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
@@ -91,6 +94,12 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
   }
 
   // ---------- Aksi ----------
+  void _autoStart() {
+    if (!mounted || _busy || _session.allDone) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return; // ada dialog atau halaman lain di depan
+    _startSet();
+  }
 
   Future<void> _startSet() async {
     final step = _session.current;
@@ -117,6 +126,7 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
 
   Future<void> _save(SetResult result) async {
     final stepBefore = _session.current;
+    final indexBefore = _session.stepIndex;
     final ok = await _session.saveSet(result);
     if (!mounted) return;
     if (!ok) {
@@ -131,8 +141,13 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
       await _finish();
       return;
     }
-    _rest.start(stepBefore?.restSeconds ?? 60);
-    VoiceCoach.instance.restStart(stepBefore?.restSeconds ?? 60);
+
+    // Gerakan berganti = istirahat antar gerakan; selain itu istirahat antar set.
+    final seconds = _session.stepIndex != indexBefore
+        ? (stepBefore?.restBetweenExercises ?? 60)
+        : (stepBefore?.restSeconds ?? 60);
+    _rest.start(seconds);
+    VoiceCoach.instance.restStart(seconds);
   }
 
   Future<void> _finish() async {

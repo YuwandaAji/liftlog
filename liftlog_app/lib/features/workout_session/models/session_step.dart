@@ -10,6 +10,7 @@ class SessionStep {
     this.targetDurationSeconds,
     this.weightKg,
     required this.restSeconds,
+    this.restAfterSeconds,
   });
 
   final Exercise exercise;
@@ -18,6 +19,9 @@ class SessionStep {
   final int? targetDurationSeconds;
   final double? weightKg;
   final int restSeconds;
+  final int? restAfterSeconds;
+
+  int get restBetweenExercises => restAfterSeconds ?? restSeconds;
 
   factory SessionStep.fromPlanItem(PlanItem i) => SessionStep(
         exercise: i.exercise!,
@@ -26,6 +30,7 @@ class SessionStep {
         targetDurationSeconds: i.targetDurationSeconds,
         weightKg: i.weightKg,
         restSeconds: i.restSeconds,
+        restAfterSeconds: i.restAfterSeconds,
       );
 
   /// Latihan bebas: satu gerakan, 3 set, nilai awal sederhana.

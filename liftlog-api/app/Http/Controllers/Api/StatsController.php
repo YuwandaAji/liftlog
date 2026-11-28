@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\WorkoutPlan;
 use App\Models\WorkoutSession;
+use App\Services\StreakService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -68,30 +69,6 @@ class StatsController extends Controller
      */
     private function streak(int $userId, array $scheduled): int
     {
-        $done = WorkoutSession::where('user_id', $userId)
-            ->whereNotNull('ended_at')
-            ->where('started_at', '>=', now()->subDays(120)->startOfDay())
-            ->pluck('started_at')
-            ->map(fn ($d) => $d->toDateString())
-            ->unique()
-            ->flip();
-
-        $streak = 0;
-        for ($i = 0; $i < 120; $i++) {
-            $day = now()->subDays($i);
-
-            if ($done->has($day->toDateString())) {
-                $streak++;
-                continue;
-            }
-
-            $isScheduled = $scheduled === [] || in_array($day->dayOfWeekIso, $scheduled, true);
-            if (! $isScheduled || $i === 0) {
-                continue;
-            }
-            break;
-        }
-
-        return $streak;
+        return app(StreakService::class)->current($userId, $scheduled);
     }
 }

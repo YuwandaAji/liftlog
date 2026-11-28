@@ -56,37 +56,47 @@ class _View extends StatelessWidget {
 
     final Widget body;
     if (p.loading) {
-      body = const Center(child: CircularProgressIndicator(color: AppColors.lime));
+      body = const Column(
+        children: [
+          _TopBar(),
+          Expanded(child: Center(child: CircularProgressIndicator(color: AppColors.lime))),
+        ],
+      );
     } else if (t == null) {
-      body = _LoadError(
-        message: p.error ?? 'Gagal memuat rekomendasi.',
-        onRetry: () => p.loadRecommendation(),
+      body = Column(
+        children: [
+          const _TopBar(),
+          Expanded(
+            child: _LoadError(
+              message: p.error ?? 'Gagal memuat rekomendasi.',
+              onRetry: () => p.loadRecommendation(),
+            ),
+          ),
+        ],
       );
     } else {
       body = SingleChildScrollView(
-        child: _Content(
-          t: t,
-          match: p.match,
-          weekdays: weekdays,
-          error: p.error,
-          applying: p.applying,
-          loadingList: p.loadingList,
-          onApply: () => _apply(context),
-          onPick: () => _pickOther(context),
+        child: Column(
+          children: [
+            const _TopBar(),
+            _Content(
+              t: t,
+              match: p.match,
+              weekdays: weekdays,
+              error: p.error,
+              applying: p.applying,
+              loadingList: p.loadingList,
+              onApply: () => _apply(context),
+              onPick: () => _pickOther(context),
+            ),
+          ],
         ),
       );
     }
 
     return Scaffold(
       backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const _TopBar(),
-            Expanded(child: body),
-          ],
-        ),
-      ),
+      body: SafeArea(child: body),
     );
   }
 }
@@ -513,10 +523,21 @@ class _DayCard extends StatelessWidget {
           Text(names,
               style: const TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
-          Row(
+         Row(
             children: [
-              if (cam.isNotEmpty) _Badge(icon: Icons.videocam_outlined, label: cam),
-              const Spacer(),
+              if (cam.isNotEmpty)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _Badge(
+                      icon: Icons.videocam_outlined,
+                      label: cam.replaceFirst('KAMERA ', ''),
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
               Text(equipmentOf(items, short: true).toUpperCase(),
                   style: const TextStyle(
                     fontSize: 11,
@@ -549,12 +570,16 @@ class _Badge extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: AppColors.lime),
             const SizedBox(width: 6),
-            Text(label,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1,
-                )),
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                  )),
+            ),
           ],
         ),
       );
