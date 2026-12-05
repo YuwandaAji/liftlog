@@ -6,6 +6,7 @@ import '../../profile/pages/profile_page.dart';
 import 'home_page.dart';
 import '../../exercises/pages/exercise_catalog_page.dart';
 import '../../workout_plans/pages/workout_plan_page.dart';
+import '../../../core/navigation.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -18,6 +19,29 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
   int _historyRefresh = 0;
   int _profileRefresh = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    tabRequest.addListener(_onTabRequest);
+  }
+
+  @override
+  void dispose() {
+    tabRequest.removeListener(_onTabRequest);
+    super.dispose();
+  }
+
+  void _onTabRequest() {
+    final i = tabRequest.value;
+    if (i == null) return;
+    tabRequest.value = null;
+    setState(() {
+      if (i == 2 && _index != 2) _historyRefresh++;
+      if (i == 3 && _index != 3) _profileRefresh++;
+      _index = i;
+    });
+  }
 
   void _openPlan() {
     Navigator.of(context)

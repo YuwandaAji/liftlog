@@ -106,7 +106,6 @@ class _SessionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -117,10 +116,7 @@ class _SessionCard extends StatelessWidget {
                   child: Text(shortDate(s.startedAt),
                       style: AppText.label(context, color: AppColors.lime)),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(s.title.toUpperCase(), style: AppText.head(context, 20)),
-                ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   decoration: BoxDecoration(
@@ -131,12 +127,14 @@ class _SessionCard extends StatelessWidget {
                       style: AppText.label(context,
                           color: good ? AppColors.lime : AppColors.danger)),
                 ),
-                const SizedBox(width: 4),
+                const Spacer(),
                 const Icon(Icons.chevron_right, color: AppColors.textSecondary),
               ],
             ),
             const SizedBox(height: 10),
-            Text('${s.validReps} rep valid · Skor $pct%',
+            Text(s.title.toUpperCase(), style: AppText.head(context, 20)),
+            const SizedBox(height: 8),
+            Text('${s.validReps} rep valid',
                 style: AppText.body(context, 13.5, weight: FontWeight.w600)),
             const SizedBox(height: 6),
             Row(

@@ -212,6 +212,25 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
     ].join(' · ');
     final score = sum?.formScore;
     final dumbbells = groups.where((g) => g.isDumbbell).toList();
+    final tiles = <Widget>[
+      _Tile(
+        label: 'VOLUME',
+        value: (sum?.volumeKg ?? 0) > 0 ? _num(sum!.volumeKg) : '–',
+        unit: 'KG',
+      ),
+      _Tile(
+        label: 'SKOR FORM',
+        value: score == null ? '–' : '${(score * 100).round()}%',
+        accent: true,
+      ),
+      _Tile(
+        label: 'ISTIRAHAT',
+        value: sum?.avgRestSeconds == null ? '–' : '${sum!.avgRestSeconds}',
+        unit: 'DETIK',
+      ),
+      _Tile(label: 'TOTAL REP', value: '${sum?.validReps ?? 0}', unit: 'VALID'),
+      _Tile(label: 'STATUS', value: s.endedAt == null ? 'BERJALAN' : 'SELESAI'),
+    ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -219,45 +238,17 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
         Text(shortDate(s.startedAt), style: AppText.head(context, 40)),
         const SizedBox(height: 4),
         Text(subtitle, style: AppText.body(context, 13.5, color: AppColors.textSecondary)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _Chip('Total Rep: ${sum?.validReps ?? 0}'),
-            _Chip('Skor form: ${score == null ? '–' : '${(score * 100).round()}%'}'),
-            _Chip(s.endedAt == null ? 'Status: Berjalan' : 'Status: Selesai'),
-          ],
-        ),
         const SizedBox(height: 18),
         Text('RINGKASAN TELEMETRI', style: AppText.label(context)),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _Tile(
-                label: 'VOLUME',
-                value: (sum?.volumeKg ?? 0) > 0 ? _num(sum!.volumeKg) : '–',
-                unit: 'KG',
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _Tile(
-                label: 'SKOR FORM',
-                value: score == null ? '–' : '${(score * 100).round()}%',
-                accent: true,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _Tile(
-                label: 'ISTIRAHAT',
-                value: sum?.avgRestSeconds == null ? '–' : '${sum!.avgRestSeconds}',
-                unit: 'DETIK',
-              ),
-            ),
-          ],
+        SizedBox(
+          height: 104,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: tiles.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => SizedBox(width: 120, child: tiles[i]),
+          ),
         ),
         const SizedBox(height: 20),
         for (var i = 0; i < groups.length; i++)
@@ -364,10 +355,10 @@ class _Chip extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.label, required this.value, this.unit, this.accent = false});
+  const _Tile({required this.label, required this.value, this.unit = ' ', this.accent = false});
   final String label;
   final String value;
-  final String? unit;
+  final String unit;
   final bool accent;
 
   @override
@@ -382,9 +373,13 @@ class _Tile extends StatelessWidget {
           children: [
             Text(label, style: AppText.label(context)),
             const SizedBox(height: 6),
-            Text(value,
-                style: AppText.head(context, 26, color: accent ? AppColors.lime : Colors.white)),
-            if (unit != null) Text(unit!, style: AppText.label(context)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  style: AppText.head(context, 26, color: accent ? AppColors.lime : Colors.white)),
+            ),
+            Text(unit, style: AppText.label(context)),
           ],
         ),
       );
@@ -422,26 +417,42 @@ class _ExerciseBlockState extends State<_ExerciseBlock> {
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _open = !_open),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Flexible(
-                  child: Text(g.name.toUpperCase(),
-                      style: AppText.head(context, 22), overflow: TextOverflow.ellipsis),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(g.name.toUpperCase(),
+                          style: AppText.head(context, 22),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(g.isDumbbell ? 'DUMBBELL' : 'BEBAN TUBUH',
+                            style: AppText.label(context, color: AppColors.lime)),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(6),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_open ? '${g.sets.length} SET' : 'DETAIL',
+                          style: AppText.label(context, color: AppColors.lime)),
+                      Icon(_open ? Icons.expand_less : Icons.expand_more,
+                          size: 18, color: AppColors.lime),
+                    ],
                   ),
-                  child: Text(g.isDumbbell ? 'DUMBBELL' : 'BEBAN TUBUH',
-                      style: AppText.label(context, color: AppColors.lime)),
                 ),
-                const Spacer(),
-                Text(_open ? '${g.sets.length} SET' : 'DETAIL',
-                    style: AppText.label(context, color: AppColors.lime)),
-                Icon(_open ? Icons.expand_less : Icons.expand_more,
-                    size: 18, color: AppColors.lime),
               ],
             ),
           ),

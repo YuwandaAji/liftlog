@@ -239,7 +239,7 @@ Keterbatasan satu kamera 2D yang perlu dibahas di artikel: lutut masuk ke dalam 
 
 Pertanyaan sekali di awal: tujuan (`goal`), pengalaman (`experience` 0-2), frekuensi latihan sekarang (`frequency` 0-2), hari latihan yang dipilih (2-4 hari, Senin-Minggu), dan data tubuh (berat, tinggi, usia, jenis kelamin, `activity_factor`).
 
-`score = experience + frequency`. `<= 1` beginner, `<= 3` intermediate, selebihnya advanced. Level naik otomatis bila progresi tercapai beberapa sesi berturut-turut.
+`score = experience + frequency`. `<= 1` beginner, `<= 3` intermediate, selebihnya advanced. Level naik otomatis bila progresi tercapai beberapa sesi berturut-turut (belum diimplementasikan: bagian 10 menaruh evaluasi berkala di luar scope; keputusan "Tahap B" belum diambil).
 
 ### Rekomendasi program dan rencana
 
@@ -275,8 +275,14 @@ Dihitung server (`PersonalRecordService`) dari sesi yang sudah selesai: dumbbell
 
 ### Saran progresi
 
-- **Dumbbell:** `form_score >= 0.8` dan target rep tercapai 2 sesi berturut-turut, maka beban naik 1-2 kg. Target tidak tercapai 2 sesi berturut-turut, maka beban dipertahankan.
-- **Bodyweight:** kondisi yang sama, maka target rep naik, lalu tambah set bila rep sudah di batas atas.
+Dihitung server (`ProgressionService`, logika murni tanpa query; semua angka aturan berupa konstanta di kelas itu). Hanya saran: rencana berubah hanya bila user menekan Terapkan (memakai `PUT /api/plan-items/{id}`).
+
+- **Sesi yang dievaluasi:** 2 sesi selesai terakhir milik user pada rencana yang sama dan hari rencana yang sama (hari dicari dari `plan_schedules` pada hari sesi dimulai, seperti `SessionSummaryService`). Latihan bebas tidak ikut. Kurang dari 2 sesi: `insufficient_data`.
+- **Target tercapai:** jumlah set di sesi >= `target_sets`, setiap set `valid_reps >= target_reps`, dan skor form gerakan (sum valid / sum total) >= 80% (dihitung dengan bilangan bulat).
+- **Dumbbell:** target tercapai 2 sesi berturut-turut: beban naik 1 kg (2 kg untuk Dumbbell Squat). Kedua sesi harus memakai beban yang sama dengan beban rencana, bila tidak hasilnya `insufficient_data` (mencegah saran berulang tepat setelah Terapkan). Tidak tercapai: `maintain`. Tidak ada penurunan beban atau deload.
+- **Bodyweight (reps):** kondisi sama: target rep +2 (batas atas 15); bila target sudah >= 15, set +1 (maks. 5 set); bila keduanya di batas: `maintain`.
+- **Forearm Plank (durasi):** diabaikan, tidak ada di respons.
+- **Batasan UAS:** set tidak menyimpan target saat itu, jadi evaluasi memakai target `plan_items` sekarang; hari rencana sesi lampau mengikuti jadwal sekarang.
 - Level menentukan target rep dan beban awal.
 
 ### Timer istirahat
@@ -326,6 +332,7 @@ Rencana:
 
 - `POST /api/workout-plans/generate` (body: `weekdays` = array hari latihan, Senin = 1; `template_id` opsional; sudah ada, respons 201 berisi rencana lengkap dengan `items.exercise` dan `schedules`)
 - `GET /api/workout-plans`, `GET /api/workout-plans/{id}` (sudah ada)
+- `GET /api/workout-plans/{id}/progression` (sudah ada, `ProgressionController`; respons array `{plan_item_id, exercise_id, exercise_name, day_number, action: increase_weight|increase_reps|add_set|maintain|insufficient_data, current: {weight_kg, target_reps, target_sets}, suggested: {weight_kg, target_reps, target_sets} atau null, reason, sessions_evaluated}`; hanya membaca data, tanpa tabel atau kolom baru, hasil kamera tidak berubah; item durasi (Forearm Plank) tidak dikembalikan; rencana dan sesi difilter `user_id`)
 - `PUT /api/workout-plans/{id}`, `DELETE /api/workout-plans/{id}` (belum dibuat; Stitch tidak punya ganti nama atau hapus rencana, dan "Ganti program" memakai `generate`)
 - `GET /api/workout-plans/today` (sudah ada; respons `{plan, weekday, scheduled, day_number, schedules, items, session}`; `session` = sesi yang selesai hari ini, berisi `{id, form_score, valid_reps, duration_minutes, volume_kg, ended_at}`, atau null)
 - `PUT /api/workout-plans/{id}/schedule` (sudah ada; body `weekdays`; jumlahnya harus sama dengan `days_per_week` program, mengganti jumlah hari = buat ulang rekomendasi; `day_number` mengikuti urutan hari dalam seminggu)
@@ -402,6 +409,7 @@ lib/
 │   ├── api_client.dart
 │   ├── token_storage.dart
 │   ├── router.dart
+│   ├── navigation.dart
 │   ├── theme/
 │   │   ├── app_theme.dart
 │   │   ├── app_text.dart
@@ -465,8 +473,10 @@ lib/
 │   │   ├── workout_plan_repository.dart
 │   │   ├── workout_plan_provider.dart
 │   │   ├── plan_edit_provider.dart
+│   │   ├── progression_provider.dart
 │   │   ├── models/
 │   │   │   ├── workout_plan.dart
+│   │   │   ├── progression_suggestion.dart
 │   │   │   ├── plan_item.dart
 │   │   │   ├── plan_schedule.dart
 │   │   │   ├── plan_detail.dart
@@ -479,7 +489,8 @@ lib/
 │   │   └── widgets/
 │   │       ├── plan_day_tab.dart
 │   │       ├── plan_exercise_card.dart
-│   │       └── plan_item_form.dart
+│   │       ├── plan_item_form.dart
+│   │       └── progression_card.dart
 │   │
 │   ├── workout_session/
 │   │   ├── workout_session_repository.dart
@@ -666,6 +677,7 @@ Backend (`liftlog-api`):
 - [x] Migration `form_checks` pada `exercises` dan `ExerciseFormChecksSeeder` (ambang tebakan awal, belum dikalibrasi)
 - [x] `GET /stats/weekly` (`StatsController`), `GET /history/charts` (`HistoryController`), dan `GET /workout-sessions` diperluas untuk Riwayat
 - [x] Kalender (`GET /workout-sessions/calendar`), `GET /profile/overview`, dan `StreakService`
+- [x] `GET /workout-plans/{id}/progression` dan `ProgressionService` (`ProgressionController`); 16 tes PHPUnit lulus di sandbox, `php artisan test` di proyek belum dikonfirmasi; controller belum punya tes otomatis
 - [ ] `GET /exercises/{id}/progress` (belum dibuat; belum ada halaman yang memakainya)
 
 Frontend (`liftlog_app`):
@@ -686,6 +698,8 @@ Frontend (`liftlog_app`):
 - [x] Riwayat (15) dan Detail sesi (16), diuji di HP (tab Grafik bisa diketuk ke detail sesi)
 - [x] Profil (17) dengan kalender, Data diri (18), Rencana latihan (7), dan Edit item (8): diuji di HP
 - [x] Urutan gerakan (geser), istirahat antar gerakan, mulai set otomatis setelah istirahat, dan Ganti program dari Rencana: ditulis, belum dikonfirmasi diuji
+- [x] Kartu "Saran progresi" di Ringkasan sesi (model, `ProgressionProvider`, `ProgressionCard`, `WorkoutPlanRepository.progression`): kartu sudah tampil di HP dengan status "data belum cukup"; tombol Terapkan belum diuji (butuh 2 sesi pada hari rencana yang sama); filter `day_number` (agar gerakan yang sama di hari lain tidak tampil dobel) ditulis, belum dikonfirmasi
+- [x] Perbaikan UI, ditulis dan belum dikonfirmasi diuji: Data diri (kartu Usia dan Jenis kelamin sama tinggi), Detail sesi (telemetri 5 kartu bisa digeser dan sama tinggi, judul gerakan 2 baris), Aktivitas (susunan kartu sesi), Profil (overflow kartu Skor form), Beranda (Lihat detail sesi membuka Detail sesi), Ringkasan sesi (angka Skor form `FittedBox`, tombol Lihat riwayat pindah ke tab Aktivitas lewat `tabRequest` di `core/navigation.dart`)
 - [ ] Notifikasi lokal istirahat
 
 Dokumen lain:
@@ -699,6 +713,7 @@ Berikutnya (serah terima ke percakapan baru):
 
 - Artikel ilmiah JSI: belum dimulai. Bahan yang sudah ada: kriteria sukses (bagian 11), arsitektur dan alur data (bagian 3 sampai 9), pemeriksaan form tambahan dan keterbatasan kamera 2D (bagian 5), rumus kebutuhan harian, serta hasil uji di HP.
 - Data yang masih perlu diambil untuk artikel: akurasi hitung rep per gerakan (20 rep x 8 gerakan, bandingkan hitungan manual), uji deteksi kesalahan form (rep sengaja salah), kalibrasi ambang `form_checks` dan `lower_angle` atau `upper_angle` di HP, dan skor SUS dari 10-20 responden. Angka-angka ini belum tercatat.
+- Saran progresi: uji tombol Terapkan setelah ada 2 sesi pada hari rencana yang sama. Tahap B (level naik otomatis) belum diputuskan; disarankan tidak dikerjakan karena di luar scope (bagian 10) dan butuh penanda tambahan di skema.
 - Teknis yang tertunda: `GET /exercises/{id}/progress` (cocok untuk Detail gerakan), notifikasi lokal saat istirahat habis, Beranda belum memuat ulang otomatis setelah rencana atau data diri diubah, wireframe Stitch.
 
 > Perbarui bagian 14 setiap satu fitur selesai.

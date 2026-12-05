@@ -336,13 +336,24 @@ class _StatBox extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: AppText.label(context)),
-            const SizedBox(height: 8),
+            SizedBox(
+              height: 28,
+              child: Text(label,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.label(context)),
+            ),
+            const SizedBox(height: 4),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(value,
-                    style: AppText.head(context, 32, color: accent ? AppColors.lime : Colors.white)),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(value,
+                        style: AppText.head(context, 32,
+                            color: accent ? AppColors.lime : Colors.white)),
+                  ),
+                ),
                 if (unit != null) ...[
                   const SizedBox(width: 4),
                   Padding(

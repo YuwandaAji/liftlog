@@ -3,6 +3,7 @@ import '../exercises/models/exercise.dart';
 import 'models/plan_detail.dart';
 import 'models/program_template.dart';
 import 'models/workout_plan.dart';
+import 'models/progression_suggestion.dart';
 
 class WorkoutPlanRepository {
   WorkoutPlanRepository(this._api);
@@ -91,4 +92,11 @@ class WorkoutPlanRepository {
   Future<void> deleteItem(int itemId) async {
     await _api.delete('/plan-items/$itemId');
   }
+
+  Future<List<ProgressionSuggestion>> progression(int planId) async {
+    final res = await _api.get('/workout-plans/$planId/progression');
+    return (res as List)
+        .map((e) => ProgressionSuggestion.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  } 
 }

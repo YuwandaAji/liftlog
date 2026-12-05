@@ -198,22 +198,24 @@ class _DataDiriPageState extends State<DataDiriPage> {
               onChanged: () => setState(() {}),
             ),
             const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _FieldCard(
-                    label: 'USIA',
-                    controller: _age,
-                    suffix: 'th',
-                    error: _ageError,
-                    decimal: false,
-                    onChanged: () => setState(() {}),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _FieldCard(
+                      label: 'USIA',
+                      controller: _age,
+                      suffix: 'th',
+                      error: _ageError,
+                      decimal: false,
+                      onChanged: () => setState(() {}),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: _genderCard()),
-              ],
+                  const SizedBox(width: 10),
+                  Expanded(child: _genderCard()),
+                ],
+              ),
             ),
             const SizedBox(height: 10),
             _TapCard(

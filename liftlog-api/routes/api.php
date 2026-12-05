@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\WorkoutSessionController;
 use App\Http\Controllers\Api\WorkoutSetController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\ProgressionController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -38,6 +39,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/plan-items/{id}', [PlanItemController::class, 'update'])->whereNumber('id');
     Route::delete('/plan-items/{id}', [PlanItemController::class, 'destroy'])->whereNumber('id');
     Route::put('/workout-plans/{workoutPlan}/days/{day}/order', [PlanItemController::class, 'reorder'])->whereNumber('day');
+    Route::get('/workout-plans/{workoutPlan}/progression', [ProgressionController::class, 'show']);
 
     Route::get('/workout-sessions/calendar', [WorkoutSessionController::class, 'calendar']);
     Route::get('/profile/overview', [ProfileOverviewController::class, 'show']);

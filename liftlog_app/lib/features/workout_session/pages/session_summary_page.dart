@@ -4,6 +4,8 @@ import '../../../core/theme/app_text.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../pose/engine/form_score.dart';
 import '../models/workout_session.dart';
+import '../../workout_plans/widgets/progression_card.dart';
+import '../../../core/navigation.dart';
 
 String _clock(int s) {
   final m = s ~/ 60;
@@ -128,7 +130,12 @@ class SessionSummaryPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   for (final e in s.exercises) _ExerciseRow(summary: e),
-                  const SizedBox(height: 14),
+                  ProgressionCard(
+                    planId: session.workoutPlanId,
+                    exerciseIds: s.exercises.map((e) => e.exerciseId).toSet(),
+                    dayNumber: s.dayNumber,
+                  ),
+                                    const SizedBox(height: 14),
                   Text('TELEMETRI LATIHAN', style: AppText.label(context)),
                   const SizedBox(height: 10),
                   Row(
@@ -166,9 +173,10 @@ class SessionSummaryPage extends StatelessWidget {
                   AppButton(label: 'SELESAI', onPressed: () => Navigator.of(context).pop()),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Riwayat belum tersedia.')),
-                    ),
+                    onPressed: () {
+                      tabRequest.value = 2; // tab Aktivitas
+                      Navigator.of(context).popUntil((r) => r.isFirst);
+                    },
                     icon: const Icon(Icons.history),
                     label: const Text('LIHAT RIWAYAT'),
                     style: OutlinedButton.styleFrom(
@@ -223,7 +231,11 @@ class _StatCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(value, style: AppText.head(context, 54, color: AppColors.lime)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, style: AppText.head(context, 54, color: AppColors.lime)),
+            ),
             if (badge != null) ...[
               const SizedBox(height: 6),
               Container(
